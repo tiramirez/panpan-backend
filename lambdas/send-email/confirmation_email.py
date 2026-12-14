@@ -27,7 +27,8 @@ def clean_text(text: str) -> str:
     return _WEIRD_WHITESPACE_RE.sub(" ", text)
 
 
-def email_body_template(order_id, order_subtotal, donation, service_fee, str_products):
+def email_body_template(order_id, order_subtotal, donation, service_fee, str_products, tip=None):
+    tip_line = f"TIP: ${float(tip):.2f}\n" if tip is not None else ""
     return f"""
 Hi there,
 Thank you for placing an order with Pan Pan.
@@ -47,13 +48,13 @@ Order details:
 -------------------------
 SUBTOTAL: ${float(order_subtotal):.2f}
 DONATION: ${float(donation):.2f}
-SERVICE FEE: ${float(service_fee):.2f}
+{tip_line}SERVICE FEE: ${float(service_fee):.2f}
 -------------------------
-TOTAL: ${float(order_subtotal) + float(donation) + float(service_fee):.2f}
+TOTAL: ${float(order_subtotal) + float(donation) + float(tip or 0) + float(service_fee):.2f}
 """.strip()
 
 
-def send_email(email, order_id, order_subtotal, donation, service_fee, str_products, cc=None):
+def send_email(email, order_id, order_subtotal, donation, service_fee, str_products, cc=None, tip=None):
     cc = [a for a in (cc or []) if a]
     logger.info(f"Sending confirmation email to {email}, cc={cc}, order {order_id}")
 
@@ -65,7 +66,7 @@ def send_email(email, order_id, order_subtotal, donation, service_fee, str_produ
     if not order_id or not order_id.strip():
         raise ValueError(f"Invalid order_id: {order_id!r}")
     str_products = clean_text(str_products)
-    body = clean_text(email_body_template(order_id, order_subtotal, donation, service_fee, str_products))
+    body = clean_text(email_body_template(order_id, order_subtotal, donation, service_fee, str_products, tip))
 
     msg = EmailMessage()
     msg["From"] = "Pandemic Pantry <pandemicpantrywest@gmail.com>"

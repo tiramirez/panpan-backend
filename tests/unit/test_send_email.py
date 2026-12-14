@@ -65,3 +65,40 @@ def test_handler_duplicate_order_skips_email(dynamodb_table):
         assert "Duplicate" in result["body"]
         mock_send.assert_not_called()
         assert len(dynamodb_table.scan()["Items"]) == 1
+
+
+def _sent_body(mock_smtp):
+    from email import message_from_string
+    raw = mock_smtp.return_value.sendmail.call_args[0][2]
+    return message_from_string(raw).get_payload(decode=True).decode("utf-8")
+
+
+def _tip_event(tip):
+    import json
+    event = make_sqs_event(order_id=f"tip-{tip}")
+    body = json.loads(event["Records"][0]["body"])
+    body["order"]["tip"] = tip
+    event["Records"][0]["body"] = json.dumps(body)
+    return event
+
+
+def test_handler_email_without_tip(dynamodb_table):
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        result = handler.lambda_handler(make_sqs_event(order_id="no-tip"), {})
+
+        assert result["statusCode"] == 200
+        body = _sent_body(mock_smtp)
+        assert "TIP:" not in body
+        assert "TOTAL: $12.00" in body
+
+
+def test_handler_email_with_tip(dynamodb_table):
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        result = handler.lambda_handler(_tip_event(2.5), {})
+
+        assert result["statusCode"] == 200
+        body = _sent_body(mock_smtp)
+        assert "TIP: $2.50" in body
+        assert "TOTAL: $14.50" in body

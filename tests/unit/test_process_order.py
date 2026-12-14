@@ -125,3 +125,31 @@ def test_save_order_duplicate_id_skipped(dynamodb_table):
     items = dynamodb_table.scan()["Items"]
     assert len(items) == 1
     assert items[0]["comments"] == "no onions"
+
+
+def test_save_order_strips_names(dynamodb_table):
+    from process_order import save_order
+
+    save_order("order-names", make_order(firstName="  Mary   Ann ", lastName=" Doe "))
+
+    item = dynamodb_table.scan()["Items"][0]
+    assert item["firstName"] == "Mary Ann"
+    assert item["lastName"] == "Doe"
+
+
+def test_save_order_stores_tip_as_string(dynamodb_table):
+    from process_order import save_order
+
+    save_order("order-tip", make_order(tip=2.5))
+
+    item = dynamodb_table.scan()["Items"][0]
+    assert item["tip"] == "2.5"
+
+
+def test_save_order_without_tip_has_no_tip_attribute(dynamodb_table):
+    from process_order import save_order
+
+    save_order("order-no-tip", make_order())
+
+    item = dynamodb_table.scan()["Items"][0]
+    assert "tip" not in item
