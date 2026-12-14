@@ -40,7 +40,7 @@ def weekly_orders(week: str):
         catalog = read_json(s3, bucket, "products_list.json")
         products_list = catalog.get("Items",[])
 
-        orders_information = ["order_id", "created_at", "menu_version", "email", "firstName", "lastName", "phone", "comments", "donation"]
+        orders_information = ["order_id", "created_at", "menu_version", "email", "firstName", "lastName", "phone", "comments", "donation", "tip"]
 
         results = {column_name:{} for column_name in orders_information}
 
@@ -58,12 +58,7 @@ def weekly_orders(week: str):
             results["donation"][id] = item.get("donation", "")
             results["menu_version"][id] = item.get("menu_version", "")
 
-            if "tip" in item:
-                if "tip" not in results:
-                    results["tip"] = {prev_id: "" for prev_id in range(id)}
-                results["tip"][id] = item.get("tip", "")
-            elif "tip" in results:
-                results["tip"][id] = ""
+            results["tip"][id] = item.get("tip", "")
 
             ## TODO: convert from UTC to US/Eastern 
 

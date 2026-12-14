@@ -29,8 +29,67 @@ def _order_id_from(body: dict) -> str:
         return str(uuid.uuid4())
 
 
+MAX_NAME_LENGTH = 100
+
+
+def _normalize_name(value) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _validate_names(body: dict):
+    """Normalize firstName/lastName in place. Returns a rejection reason, or None if valid."""
+    first = _normalize_name(body.get("firstName"))
+    last = _normalize_name(body.get("lastName"))
+    body["firstName"], body["lastName"] = first, last
+
+    if not first:
+        return "missing_first"
+    if not last:
+        return "missing_last"
+    if first.casefold() == last.casefold():
+        return "same"
+    if len(first) > MAX_NAME_LENGTH or len(last) > MAX_NAME_LENGTH:
+        return "too_long"
+    if not any(c.isalpha() for c in first) or not any(c.isalpha() for c in last):
+        return "no_letters"
+    return None
+
+
+MAX_TIP = 1000
+
+
+def _tip_problem(body: dict):
+    """Returns a rejection reason for the optional tip, or None if absent/valid."""
+    if "tip" not in body:
+        return None
+    tip = body["tip"]
+    if isinstance(tip, bool) or not isinstance(tip, (int, float)):
+        return "not_a_number"
+    if not 0 <= tip <= MAX_TIP:
+        return "out_of_range"
+    return None
+
+
 @router.post("/checkout")
 def checkout(body: dict):
+    name_problem = _validate_names(body)
+    if name_problem:
+        log_event(logger, "checkout_invalid_name", reason=name_problem)
+        return {
+            "message": "ERROR POST Execution",
+            "title": "Please check your name",
+            "body": "First and last name are required and must be different. If you saved your info, re-enter it before placing the order.",
+        }
+
+    tip_problem = _tip_problem(body)
+    if tip_problem:
+        log_event(logger, "checkout_invalid_tip", reason=tip_problem)
+        return {
+            "message": "ERROR POST Execution",
+            "title": "Please check your tip",
+            "body": f"Tips must be an amount between $0 and ${MAX_TIP}.",
+        }
+
     try:
         bucket = os.environ["PANPAN_BUCKET_NAME"]
         queue_url = os.environ["PANPAN_QUEUE_URL"]

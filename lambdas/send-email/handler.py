@@ -41,6 +41,7 @@ def lambda_handler(event, _context):
             service_fee=service_fee,
             str_products=str_products,
             cc=additional_emails,
+            tip=order.get("tip"),
         )
         logger.info(f"Confirmation email sent to: {email}, cc={additional_emails}")
 
