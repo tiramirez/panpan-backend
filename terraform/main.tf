@@ -339,6 +339,19 @@ resource "aws_cloudwatch_log_metric_filter" "checkout_rejected" {
   }
 }
 
+resource "aws_cloudwatch_log_metric_filter" "checkout_invalid_name" {
+  name           = "${local.prefix}-checkout-invalid-name"
+  pattern        = "{ $.event = \"checkout_invalid_name\" }"
+  log_group_name = aws_cloudwatch_log_group.api.name
+
+  metric_transformation {
+    name          = "CheckoutInvalidName"
+    namespace     = local.metric_namespace
+    value         = "1"
+    default_value = "0"
+  }
+}
+
 resource "aws_cloudwatch_log_metric_filter" "checkout_error" {
   name           = "${local.prefix}-checkout-error"
   pattern        = "{ $.event = \"checkout_error\" }"

@@ -16,8 +16,8 @@ def save_order(order_id: str, order: dict, menu_version: str = "", **kwargs) -> 
 
     email = order.get("email")
     phone = order.get("phone")
-    first_name = order.get("firstName", "")
-    last_name = order.get("lastName", "")
+    first_name = " ".join(str(order.get("firstName") or "").split())
+    last_name = " ".join(str(order.get("lastName") or "").split())
     comments = order.get("comments", "")
     donation = order.get("donation")
     service_fee = 4.0
