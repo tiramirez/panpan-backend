@@ -55,6 +55,21 @@ def _validate_names(body: dict):
     return None
 
 
+MAX_TIP = 1000
+
+
+def _tip_problem(body: dict):
+    """Returns a rejection reason for the optional tip, or None if absent/valid."""
+    if "tip" not in body:
+        return None
+    tip = body["tip"]
+    if isinstance(tip, bool) or not isinstance(tip, (int, float)):
+        return "not_a_number"
+    if not 0 <= tip <= MAX_TIP:
+        return "out_of_range"
+    return None
+
+
 @router.post("/checkout")
 def checkout(body: dict):
     name_problem = _validate_names(body)
@@ -64,6 +79,15 @@ def checkout(body: dict):
             "message": "ERROR POST Execution",
             "title": "Please check your name",
             "body": "First and last name are required and must be different. If you saved your info, re-enter it before placing the order.",
+        }
+
+    tip_problem = _tip_problem(body)
+    if tip_problem:
+        log_event(logger, "checkout_invalid_tip", reason=tip_problem)
+        return {
+            "message": "ERROR POST Execution",
+            "title": "Please check your tip",
+            "body": f"Tips must be an amount between $0 and ${MAX_TIP}.",
         }
 
     try:

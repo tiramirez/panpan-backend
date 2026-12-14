@@ -20,6 +20,7 @@ def save_order(order_id: str, order: dict, menu_version: str = "", **kwargs) -> 
     last_name = " ".join(str(order.get("lastName") or "").split())
     comments = order.get("comments", "")
     donation = order.get("donation")
+    tip = order.get("tip")
     service_fee = 4.0
     products = order.get("products")
 
@@ -40,26 +41,30 @@ def save_order(order_id: str, order: dict, menu_version: str = "", **kwargs) -> 
     table_name = os.environ["PANPAN_TABLE_NAME"]
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table(table_name)
+    item = {
+        "PK": week_str,
+        "SK": f"o#{order_id}",
+        "entity_type": "order",
+        "created_at": date_str,
+        "menu_version": menu_version,
+        "email": email,
+        "phone": phone,
+        "firstName": first_name,
+        "lastName": last_name,
+        "comments": comments,
+        "donation": str(donation),
+        "products_total": order_total,
+        "service_fee": Decimal(str(service_fee)),
+        "products": products_embedded,
+        "variant": order.get("variant", "unknown"),
+        "device_id": order.get("device_id", "unknown"),
+    }
+    # Tip is only sent while the tip jar is enabled in the frontend
+    if tip is not None:
+        item["tip"] = str(tip)
 
     try:
-        table.put_item(Item={
-            "PK": week_str,
-            "SK": f"o#{order_id}",
-            "entity_type": "order",
-            "created_at": date_str,
-            "menu_version": menu_version,
-            "email": email,
-            "phone": phone,
-            "firstName": first_name,
-            "lastName": last_name,
-            "comments": comments,
-            "donation": str(donation),
-            "products_total": order_total,
-            "service_fee": Decimal(str(service_fee)),
-            "products": products_embedded,
-            "variant": order.get("variant", "unknown"),
-            "device_id": order.get("device_id", "unknown"),
-        }, ConditionExpression="attribute_not_exists(SK)")
+        table.put_item(Item=item, ConditionExpression="attribute_not_exists(SK)")
     except ClientError as e:
         if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
             raise

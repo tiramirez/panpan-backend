@@ -102,7 +102,7 @@ SAMPLE_ORDERS = {
 }
 
 
-def seed_order(dynamodb_table, week: str, order_id: str, email: str, products: list):
+def seed_order(dynamodb_table, week: str, order_id: str, email: str, products: list, **extra):
     dynamodb_table.put_item(
         Item={
             "PK": week,
@@ -117,6 +117,7 @@ def seed_order(dynamodb_table, week: str, order_id: str, email: str, products: l
             "comments": "",
             "donation": "2.00",
             "products": products,
+            **extra,
         }
     )
 
@@ -252,3 +253,25 @@ def test_weekly_orders_different_weeks_isolated(s3_bucket, dynamodb_table):
     emails = list(result["data"].get("email", {}).values())
     assert "w25@example.com" in emails
     assert "w26@example.com" not in emails
+
+
+def test_weekly_orders_tip_column_with_and_without_tip(s3_bucket, dynamodb_table):
+    s3_bucket.put_object(
+        Bucket="panpan-test-content",
+        Key="products_list.json",
+        Body=json.dumps(
+            {"Items": [{"name": "Apples", "price": 3.0, "unit": "each"}]}
+        ).encode(),
+    )
+    apples = [{"product_name": "Apples", "product_quantity": 1, "unit_price": Decimal("3.00")}]
+    seed_order(dynamodb_table, "2026-25", "order-a", "notip@example.com", apples)
+    seed_order(dynamodb_table, "2026-25", "order-b", "tip@example.com", apples, tip="2.5")
+
+    from routes.weekly_orders import weekly_orders
+
+    data = weekly_orders(week="2026-25")["data"]
+
+    columns = list(data.keys())
+    assert columns.index("tip") == columns.index("donation") + 1
+    by_email = {email: data["tip"][idx] for idx, email in data["email"].items()}
+    assert by_email == {"notip@example.com": "", "tip@example.com": "2.5"}

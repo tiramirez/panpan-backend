@@ -145,3 +145,21 @@ def test_checkout_normalizes_names_before_queueing(s3_bucket, sqs_queue):
     assert order["firstName"] == "Mary Ann"
     assert order["lastName"] == "Doe"
 
+
+@pytest.mark.parametrize("tip", [1001, -1, "abc", None, True])
+def test_checkout_rejects_invalid_tip(s3_bucket, sqs_queue, tip):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    result = checkout({**make_checkout_body(), "tip": tip})
+    assert result["title"] == "Please check your tip"
+    assert _queue_is_empty(sqs_queue)
+
+
+@pytest.mark.parametrize("extra", [{}, {"tip": 0}, {"tip": 2.5}, {"tip": 1000}])
+def test_checkout_accepts_valid_or_missing_tip(s3_bucket, sqs_queue, extra):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    result = checkout({**make_checkout_body(), **extra})
+    assert result["title"] == "Congratulations!"
