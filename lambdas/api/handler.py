@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from mangum import Mangum
-from routes import checkout, weekly_orders, update_products, products, newsletter
+from routes import checkout, products, newsletter
 from shared.logger import get_logger
 
 logger = get_logger(__name__)
@@ -18,8 +18,6 @@ app.add_middleware(
 
 app.include_router(products.router)
 app.include_router(checkout.router)
-app.include_router(weekly_orders.router)
-app.include_router(update_products.router)
 app.include_router(newsletter.router)
 
 handler = Mangum(app, lifespan="off")

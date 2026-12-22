@@ -12,6 +12,7 @@ jobs:
     outputs:
       shared: ${{ steps.filter.outputs.shared }}
       api: ${{ steps.filter.outputs.api }}
+      admin: ${{ steps.filter.outputs.admin }}
       send-email: ${{ steps.filter.outputs.send-email }}
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +24,8 @@ jobs:
               - 'lambdas/shared/**'
             api:
               - 'lambdas/api/**'
+            admin:
+              - 'lambdas/admin/**'
             send-email:
               - 'lambdas/send-email/**'
 
@@ -70,6 +73,10 @@ jobs:
         if: needs.detect-changes.outputs.api == 'true' || needs.detect-changes.outputs.shared == 'true'
         run: bash scripts/build.sh api
 
+      - name: Build admin lambda
+        if: needs.detect-changes.outputs.admin == 'true' || needs.detect-changes.outputs.shared == 'true'
+        run: bash scripts/build.sh admin
+
       - name: Build send-email lambda
         if: needs.detect-changes.outputs['send-email'] == 'true' || needs.detect-changes.outputs.shared == 'true'
         run: bash scripts/build.sh send-email
@@ -85,6 +92,12 @@ jobs:
         run: |
           ENV=${{ steps.env.outputs.name }}
           aws s3 cp dist/api.zip s3://panpan-${ENV}-artifacts/api.zip
+
+      - name: Upload admin to S3
+        if: needs.detect-changes.outputs.admin == 'true' || needs.detect-changes.outputs.shared == 'true'
+        run: |
+          ENV=${{ steps.env.outputs.name }}
+          aws s3 cp dist/admin.zip s3://panpan-${ENV}-artifacts/admin.zip
 
       - name: Upload send-email to S3
         if: needs.detect-changes.outputs['send-email'] == 'true' || needs.detect-changes.outputs.shared == 'true'
@@ -125,6 +138,28 @@ jobs:
             --function-name panpan-${ENV}-api \
             --s3-bucket panpan-${ENV}-artifacts \
             --s3-key api.zip
+
+      - name: Deploy admin lambda
+        if: needs.detect-changes.outputs.admin == 'true' || needs.detect-changes.outputs.shared == 'true'
+        run: |
+          ENV=${{ steps.env.outputs.name }}
+          # Prefer the version published in this run; otherwise use the latest existing one
+          LAYER_ARN="${{ steps.deploy-layer.outputs.arn }}"
+          if [ -z "$LAYER_ARN" ]; then
+            LAYER_ARN=$(aws lambda list-layer-versions \
+              --layer-name panpan-${ENV}-shared-layer \
+              --query 'LayerVersions[0].LayerVersionArn' --output text)
+          fi
+          echo "Attaching layer: $LAYER_ARN"
+          aws lambda wait function-updated --function-name panpan-${ENV}-admin
+          aws lambda update-function-configuration \
+            --function-name panpan-${ENV}-admin \
+            --layers "$LAYER_ARN"
+          aws lambda wait function-updated --function-name panpan-${ENV}-admin
+          aws lambda update-function-code \
+            --function-name panpan-${ENV}-admin \
+            --s3-bucket panpan-${ENV}-artifacts \
+            --s3-key admin.zip
 
       - name: Deploy send-email lambda
         if: needs.detect-changes.outputs['send-email'] == 'true' || needs.detect-changes.outputs.shared == 'true'

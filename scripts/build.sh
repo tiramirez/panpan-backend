@@ -32,15 +32,17 @@ build_lambda() {
 case "$TARGET" in
   shared-layer) build_layer ;;
   api)          build_lambda api ;;
+  admin)        build_lambda admin ;;
   send-email)   build_lambda send-email ;;
   all)
     build_layer
     build_lambda api
+    build_lambda admin
     build_lambda send-email
     ;;
   *)
     echo "Unknown target: $TARGET"
-    echo "Usage: $0 [shared-layer|api|send-email|all]"
+    echo "Usage: $0 [shared-layer|api|admin|send-email|all]"
     exit 1
     ;;
 esac
