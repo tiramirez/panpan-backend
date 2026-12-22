@@ -43,10 +43,12 @@ Sensitive variables are stored in **AWS Secrets Manager**, not GitHub secrets.
 
 | Secret name | Used for |
 |-------------|----------|
-| `panpan/dev/terraform` | dev environment tfvars (e.g. `panpan_gmail_password`) |
+| `panpan/dev/terraform` | dev environment tfvars (e.g. `panpan_gmail_password`, `panpan_appscript_url`, `panpan_appscript_token`) |
 | `panpan/prod/terraform` | prod environment tfvars |
 
-Format: JSON blob — `{"panpan_gmail_password": "..."}`.
+Format: JSON blob — `{"panpan_gmail_password": "...", "panpan_appscript_url": "...", "panpan_appscript_token": "..."}`.
+
+The Apps Script URL and token are used only by the admin Lambda (`POST /admin/update-products`) to pull the catalog; they must never be shipped to the frontend.
 
 The GitHub Actions OIDC role requires `secretsmanager:GetSecretValue` on `arn:aws:secretsmanager:us-east-1:<account>:secret:panpan/*`.
 

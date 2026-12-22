@@ -22,3 +22,17 @@ variable "panpan_gmail_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "panpan_appscript_url" {
+  description = "Google Apps Script web app URL that serves the product catalog"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "panpan_appscript_token" {
+  description = "Token the Apps Script web app expects in the ?token= query param"
+  type        = string
+  sensitive   = true
+  default     = ""
+}

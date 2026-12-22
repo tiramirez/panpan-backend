@@ -96,7 +96,7 @@ resource "aws_iam_role_policy" "lambda_policy" {
     Statement = [
       {
         Effect = "Allow"
-        Action = ["s3:GetObject", "s3:PutObject"]
+        Action = ["s3:GetObject"] # writes only via the admin Lambda
         Resource = [
           "${aws_s3_bucket.content.arn}/*",
           "${aws_s3_bucket.artifacts.arn}/*",
@@ -183,6 +183,91 @@ resource "aws_lambda_function" "api" {
   }
 }
 
+# ─── Lambda: admin ───────────────────────────────────────────────────────────
+# Serves /admin/* routes, protected by the Cognito JWT authorizer.
+
+resource "aws_iam_role" "admin_exec" {
+  name = "${local.prefix}-admin-exec"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  tags = {
+    environment = local.env
+    project     = "panpan"
+  }
+}
+
+resource "aws_iam_role_policy" "admin_policy" {
+  name = "${local.prefix}-admin-policy"
+  role = aws_iam_role.admin_exec.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject"]
+        Resource = "${aws_s3_bucket.content.arn}/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = aws_s3_bucket.content.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:Query"]
+        Resource = [aws_dynamodb_table.orders.arn, "${aws_dynamodb_table.orders.arn}/index/*"]
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "arn:aws:logs:*:*:*"
+      }
+    ]
+  })
+}
+
+resource "aws_lambda_function" "admin" {
+  function_name = "${local.prefix}-admin"
+  role          = aws_iam_role.admin_exec.arn
+  handler       = "handler.lambda_handler"
+  runtime       = var.lambda_runtime
+  timeout       = 30
+  memory_size   = 512
+
+  filename = "../dist/admin.zip"
+
+  layers = [aws_lambda_layer_version.shared.arn]
+
+  environment {
+    variables = {
+      PANPAN_ENV             = local.env
+      PANPAN_TABLE_NAME      = aws_dynamodb_table.orders.name
+      PANPAN_BUCKET_NAME     = aws_s3_bucket.content.id
+      PANPAN_APPSCRIPT_URL   = var.panpan_appscript_url
+      PANPAN_APPSCRIPT_TOKEN = var.panpan_appscript_token
+    }
+  }
+
+  tags = {
+    environment = local.env
+    project     = "panpan"
+  }
+
+  lifecycle {
+    # Layer version is managed by the deploy-lambdas workflow (publish-layer-version)
+    ignore_changes = [filename, source_code_hash, layers]
+  }
+}
+
 # ─── Lambda: send-email ───────────────────────────────────────────────────────
 
 resource "aws_lambda_function" "send_email" {
@@ -230,8 +315,8 @@ resource "aws_apigatewayv2_api" "main" {
 
   cors_configuration {
     allow_origins = ["*"]
-    allow_methods = ["GET", "POST", "OPTIONS"]
-    allow_headers = ["Content-Type"]
+    allow_methods = ["GET", "POST", "PUT", "OPTIONS"]
+    allow_headers = ["Content-Type", "Authorization"]
   }
 
   tags = {
@@ -272,10 +357,65 @@ resource "aws_lambda_permission" "apigw" {
   source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*"
 }
 
+# ─── API Gateway: admin routes (Cognito JWT) ─────────────────────────────────
+# Explicit routes take precedence over $default, so these never reach the public api Lambda.
+
+resource "aws_apigatewayv2_authorizer" "admin_jwt" {
+  api_id           = aws_apigatewayv2_api.main.id
+  name             = "${local.prefix}-admin-jwt"
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+
+  jwt_configuration {
+    issuer   = "https://${aws_cognito_user_pool.admin.endpoint}"
+    audience = [aws_cognito_user_pool_client.frontend.id]
+  }
+}
+
+resource "aws_apigatewayv2_integration" "admin_lambda" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.admin.invoke_arn
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "admin" {
+  for_each = toset([
+    "GET /admin/weekly-orders",
+    "POST /admin/update-products",
+    "GET /admin/newsletter",
+    "PUT /admin/newsletter",
+  ])
+
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = each.value
+  target             = "integrations/${aws_apigatewayv2_integration.admin_lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.admin_jwt.id
+}
+
+resource "aws_lambda_permission" "apigw_admin" {
+  statement_id  = "AllowAPIGatewayInvokeAdmin"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.admin.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/*/admin/*"
+}
+
 # ─── CloudWatch: Log Groups ───────────────────────────────────────────────────
 
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/lambda/${aws_lambda_function.api.function_name}"
+  retention_in_days = 30
+
+  tags = {
+    environment = local.env
+    project     = "panpan"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "admin" {
+  name              = "/aws/lambda/${aws_lambda_function.admin.function_name}"
   retention_in_days = 30
 
   tags = {
