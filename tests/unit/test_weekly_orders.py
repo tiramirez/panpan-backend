@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/shared"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/api"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/admin"))
 
 
 EXPECTED_OUTPUT = {
@@ -131,7 +131,7 @@ def test_weekly_orders_empty_week(s3_bucket, dynamodb_table):
         ).encode(),
     )
 
-    from routes.weekly_orders import weekly_orders
+    from admin_routes.weekly_orders import weekly_orders
 
     result = weekly_orders(week="2026-25")
     assert "ok" in result
@@ -184,7 +184,7 @@ def test_weekly_orders_returns_pivot(s3_bucket, dynamodb_table):
         ],
     )
 
-    from routes.weekly_orders import weekly_orders
+    from admin_routes.weekly_orders import weekly_orders
 
     result = weekly_orders(week="2026-25")
 
@@ -246,7 +246,7 @@ def test_weekly_orders_different_weeks_isolated(s3_bucket, dynamodb_table):
         ],
     )
 
-    from routes.weekly_orders import weekly_orders
+    from admin_routes.weekly_orders import weekly_orders
 
     result = weekly_orders(week="2026-25")
     assert result.get("ok") is True
@@ -267,7 +267,7 @@ def test_weekly_orders_tip_column_with_and_without_tip(s3_bucket, dynamodb_table
     seed_order(dynamodb_table, "2026-25", "order-a", "notip@example.com", apples)
     seed_order(dynamodb_table, "2026-25", "order-b", "tip@example.com", apples, tip="2.5")
 
-    from routes.weekly_orders import weekly_orders
+    from admin_routes.weekly_orders import weekly_orders
 
     data = weekly_orders(week="2026-25")["data"]
 
