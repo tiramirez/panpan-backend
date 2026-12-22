@@ -21,6 +21,9 @@ build-layer:
 build-api:
 	bash scripts/build.sh api
 
+build-admin:
+	bash scripts/build.sh admin
+
 build-send-email:
 	bash scripts/build.sh send-email
 
