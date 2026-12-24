@@ -16,6 +16,7 @@ def make_order(**overrides):
         "lastName": "Doe",
         "comments": "no onions",
         "donation": "2.00",
+        "service_fee": 4.0,  # stamped by checkout / the send-email handler
         "products": [
             {"product_name": "Apples", "product_quantity": 2, "unit_price": 3.0},
             {"product_name": "Oranges", "product_quantity": 1, "unit_price": 2.0},
@@ -161,9 +162,3 @@ def test_save_order_uses_order_service_fee(dynamodb_table):
     save_order("order-fee", make_order(service_fee=5.5))
     assert dynamodb_table.scan()["Items"][0]["service_fee"] == Decimal("5.5")
 
-
-def test_save_order_defaults_service_fee_for_legacy_messages(dynamodb_table):
-    from process_order import save_order
-
-    save_order("order-legacy", make_order())
-    assert dynamodb_table.scan()["Items"][0]["service_fee"] == Decimal("4.0")

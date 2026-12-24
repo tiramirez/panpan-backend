@@ -9,9 +9,9 @@ os.environ.setdefault("PANPAN_ENV", "test")
 os.environ.setdefault("PANPAN_TABLE_NAME", "panpan-test-orders")
 os.environ.setdefault("PANPAN_BUCKET_NAME", "panpan-test-content")
 os.environ.setdefault("PANPAN_QUEUE_URL", "https://sqs.us-east-1.amazonaws.com/123456789012/panpan-test-orders")
-os.environ.setdefault("PANPAN_FROM_EMAIL", "test@example.com")
-os.environ.setdefault("PANPAN_APPSCRIPT_URL", "https://script.google.com/macros/s/test/exec")
+os.environ.setdefault("PANPAN_GMAIL_USERNAME_PARAM", "/panpan/test/gmail-username")
 os.environ.setdefault("PANPAN_GMAIL_PASSWORD_PARAM", "/panpan/test/gmail-password")
+os.environ.setdefault("PANPAN_APPSCRIPT_URL_PARAM", "/panpan/test/appscript-url")
 os.environ.setdefault("PANPAN_APPSCRIPT_TOKEN_PARAM", "/panpan/test/appscript-token")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 os.environ.setdefault("AWS_ACCESS_KEY_ID", "testing")
@@ -19,7 +19,9 @@ os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "testing")
 
 
 TEST_SECRETS = {
+    "/panpan/test/gmail-username": "sender@example.com",
     "/panpan/test/gmail-password": "test-password",
+    "/panpan/test/appscript-url": "https://script.google.com/macros/s/test/exec",
     "/panpan/test/appscript-token": "secret-token",
 }
 

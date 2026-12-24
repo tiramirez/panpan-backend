@@ -1,4 +1,4 @@
-"""Store configuration shared by the api lambda (GET /config, checkout).
+"""Store configuration shared by the api (GET /config, checkout) and send-email lambdas.
 
 Source of truth: `store_config.json` in the content bucket (see config/store_config.example.json).
 It's uploaded manually for now; an admin endpoint will write the same key later.
@@ -14,7 +14,7 @@ logger = get_logger(__name__)
 UTC = timezone.utc
 
 # camelCase: served as-is to the frontend (panpan-frontend/src/types/catalog.ts StoreConfig)
-REQUIRED_KEYS = ("serviceFee", "storeOpenDays", "schedule", "campaigns")
+REQUIRED_KEYS = ("serviceFee", "storeOpenDays", "schedule", "pickup", "contactEmail", "email", "campaigns")
 
 
 class StoreConfigError(RuntimeError):
@@ -67,10 +67,10 @@ def load_store_state(s3_client, bucket: str):
     return config, store_status(newsletter.get("updated_at"), config["storeOpenDays"])
 
 
-def service_fee_of(order: dict) -> float:
-    """Fee stamped on the order by checkout (from store_config.json)."""
+def service_fee_of(order: dict, config: dict) -> float:
+    """Fee stamped on the order by checkout; the current config fee for orders queued before that."""
     fee = order.get("service_fee")
     if fee is None:
-        logger.warning("Order has no service_fee; using legacy fee %.2f", settings.LEGACY_SERVICE_FEE)
-        return settings.LEGACY_SERVICE_FEE
+        logger.warning("Order has no service_fee; using store_config.json serviceFee")
+        return float(config["serviceFee"])
     return float(fee)

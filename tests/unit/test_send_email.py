@@ -9,6 +9,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/send-e
 from unittest.mock import patch, MagicMock
 
 
+@pytest.fixture(autouse=True)
+def uploaded_store_config(store_config):
+    """The handler reads store_config.json for the email text and older orders' fee."""
+
+
 def _import_send_email_handler():
     handler_path = os.path.join(os.path.dirname(__file__), "../../lambdas/send-email/handler.py")
     spec = importlib.util.spec_from_file_location("send_email_handler", handler_path)
@@ -117,3 +122,35 @@ def test_handler_email_uses_order_service_fee(dynamodb_table):
         sent = _sent_body(mock_smtp)
         assert "SERVICE FEE: $5.50" in sent
         assert "TOTAL: $13.50" in sent
+
+
+def test_handler_email_uses_store_config_text(dynamodb_table):
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        assert handler.lambda_handler(make_sqs_event(order_id="cfg-text"), {})["statusCode"] == 200
+
+        sent = _sent_body(mock_smtp)
+        assert "email us at store@example.com" in sent
+        assert "<pickup location>, <street address, city, state>" in sent
+        assert "    * <Day> <start>–<end>" in sent
+        from_header = mock_smtp.return_value.sendmail.call_args[0][0]
+        assert from_header == "Store Name <sender@example.com>"
+        mock_smtp.return_value.login.assert_called_once_with("sender@example.com", "test-password")
+
+
+def test_handler_fee_falls_back_to_store_config_for_older_orders(dynamodb_table):
+    # make_sqs_event has no service_fee, like orders queued before checkout stamped it
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        handler.lambda_handler(make_sqs_event(order_id="old-order"), {})
+        assert "SERVICE FEE: $4.00" in _sent_body(mock_smtp)
+    assert dynamodb_table.scan()["Items"][0]["service_fee"] == 4
+
+
+def test_handler_fails_without_store_config(dynamodb_table, s3_bucket):
+    s3_bucket.delete_object(Bucket="panpan-test-content", Key="store_config.json")
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        assert handler.lambda_handler(make_sqs_event(order_id="no-cfg"), {})["statusCode"] == 500
+        mock_smtp.return_value.sendmail.assert_not_called()
+    assert dynamodb_table.scan()["Items"] == []

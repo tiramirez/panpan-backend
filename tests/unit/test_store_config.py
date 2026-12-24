@@ -7,7 +7,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/api"))
 
 import pytest
 
-from shared.settings import LEGACY_SERVICE_FEE
 from shared.store_config import StoreConfigError, load_store_config, service_fee_of, store_status
 
 BUCKET = "panpan-test-content"
@@ -52,7 +51,7 @@ def test_load_store_config_reads_bucket(s3_bucket, store_config):
 @pytest.mark.parametrize("body,message", [
     (None, "does not exist"),
     ("[]", "JSON object"),
-    ('{"serviceFee": 4}', "missing keys: storeOpenDays, schedule, campaigns"),
+    ('{"serviceFee": 4}', "missing keys: storeOpenDays, schedule, pickup, contactEmail, email, campaigns"),
 ])
 def test_load_store_config_fails_loudly(s3_bucket, store_config, body, message):
     if body is None:
@@ -71,8 +70,8 @@ def test_get_config_endpoint_without_config(s3_bucket, store_config):
 
 
 def test_service_fee_of():
-    assert service_fee_of({"service_fee": 5.5}) == 5.5
-    assert service_fee_of({}) == LEGACY_SERVICE_FEE
+    assert service_fee_of({"service_fee": 5.5}, {"serviceFee": 4}) == 5.5
+    assert service_fee_of({}, {"serviceFee": 4}) == 4.0
 
 
 def test_get_config_endpoint(s3_bucket, store_config):

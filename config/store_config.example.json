@@ -4,8 +4,19 @@
   "schedule": {
     "tagline": "A neighborhood buying club",
     "orderDeadline": "Order by <day> at <time>",
-    "pickup": "<pickup windows> · <location>",
     "closedMessage": "We open on <day> at <time> and close on <day> at <time>"
+  },
+  "pickup": {
+    "location": "<pickup location>",
+    "address": "<street address, city, state>",
+    "windows": [
+      "<Day> <start>–<end>",
+      "<Day> <start>–<end>"
+    ]
+  },
+  "contactEmail": "store@example.com",
+  "email": {
+    "senderName": "Store Name"
   },
   "campaigns": [
     {

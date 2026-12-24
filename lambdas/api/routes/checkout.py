@@ -102,11 +102,13 @@ def checkout(body: dict):
             "First and last name are required and must be different. If you saved your info, re-enter it before placing the order.",
         )
 
+    contact_email = None
     try:
         bucket = settings.bucket_name()
         queue_url = settings.queue_url()
         s3 = client("s3")
         config, status = load_store_state(s3, bucket)
+        contact_email = config["contactEmail"]
 
         tip_max = (campaign(config, "tip") or {}).get("max", 0)
         tip_problem = _amount_problem(body, "tip", tip_max, allow_strings=False)
@@ -170,9 +172,6 @@ def checkout(body: dict):
     except Exception as e:
         logger.exception("Checkout error: %s", e)
         log_event(logger, "checkout_error", error_type=type(e).__name__)
-        return _reject(
-            "error",
-            "We are sorry! :(",
-            f"Please, try again later. If the error persists email us at {settings.from_email()}.",
-            details=str(e),
-        )
+        # The config itself may be what failed to load, so the contact address is optional
+        contact = f" If the error persists email us at {contact_email}." if contact_email else ""
+        return _reject("error", "We are sorry! :(", f"Please, try again later.{contact}", details=str(e))
