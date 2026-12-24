@@ -1,14 +1,11 @@
 import json
-import os
 import urllib.parse
 import urllib.request
 
 from shared.logger import get_logger
+from shared import settings
 
 logger = get_logger(__name__)
-
-TIMEOUT_SECONDS = 20  # API Gateway and the Lambda both cap at 30s
-
 
 class AppScriptError(Exception):
     pass
@@ -16,15 +13,17 @@ class AppScriptError(Exception):
 
 def fetch_catalog() -> list:
     """Fetch the raw catalog rows from the Google Apps Script web app."""
-    base_url = os.environ.get("PANPAN_APPSCRIPT_URL", "")
-    token = os.environ.get("PANPAN_APPSCRIPT_TOKEN", "")
-    if not base_url or not token:
-        raise AppScriptError("Apps Script URL or token is not configured")
+    try:
+        base_url = settings.appscript_url()
+        token = settings.appscript_token()
+    except Exception as e:
+        # SettingsError (env var missing) or an SSM error; never include the token
+        raise AppScriptError(f"Apps Script URL or token is not configured: {type(e).__name__}") from None
 
     url = f"{base_url}?{urllib.parse.urlencode({'token': token})}"
     try:
         # urlopen follows Google's 302 redirect to script.googleusercontent.com
-        with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as resp:
+        with urllib.request.urlopen(url, timeout=settings.APPSCRIPT_TIMEOUT_SECONDS) as resp:
             raw = resp.read().decode("utf-8")
     except Exception as e:
         # Never log the URL: it carries the token

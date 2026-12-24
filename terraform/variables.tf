@@ -11,28 +11,11 @@ variable "lambda_runtime" {
 }
 
 variable "panpan_from_email" {
-  description = "From address for confirmation emails"
+  description = "Store mailbox: sender of confirmation emails and contact address shown to customers (set in environments/<env>.tfvars)"
   type        = string
-  default     = "pandemicpantrywest@gmail.com"
-}
-
-variable "panpan_gmail_password" {
-  description = "Gmail app password for SMTP"
-  type        = string
-  sensitive   = true
-  default     = ""
 }
 
 variable "panpan_appscript_url" {
-  description = "Google Apps Script web app URL that serves the product catalog"
+  description = "Google Apps Script web app URL that serves the product catalog; useless without the token in SSM (set in environments/<env>.tfvars)"
   type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "panpan_appscript_token" {
-  description = "Token the Apps Script web app expects in the ?token= query param"
-  type        = string
-  sensitive   = true
-  default     = ""
 }

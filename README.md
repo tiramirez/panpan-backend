@@ -37,25 +37,55 @@ Triggered automatically by GitHub Actions on push to `develop` (→ dev) or `pro
 - `deploy-infra.yml` — runs Terraform. Only changed lambdas are built/deployed.
 - `deploy-lambdas.yml` — builds and deploys only the lambdas whose source paths changed.
 
-## Secrets
+## Configuration and secrets
 
-Sensitive variables are stored in **AWS Secrets Manager**, not GitHub secrets.
+All lambda settings are read through `lambdas/shared/settings.py`: env vars, secrets, constants and S3 keys. Nothing else reads `os.environ`.
 
-| Secret name | Used for |
-|-------------|----------|
-| `panpan/dev/terraform` | dev environment tfvars (e.g. `panpan_gmail_password`, `panpan_appscript_url`, `panpan_appscript_token`) |
-| `panpan/prod/terraform` | prod environment tfvars |
+**Env vars** are set per lambda in `terraform/main.tf`. Non-secret values per environment live in the committed `terraform/environments/<env>.tfvars`:
 
-Format: JSON blob — `{"panpan_gmail_password": "...", "panpan_appscript_url": "...", "panpan_appscript_token": "..."}`.
+| tfvar | Env var | Used by |
+|-------|---------|---------|
+| `panpan_from_email` | `PANPAN_FROM_EMAIL` | api (contact address in errors), send-email (sender + contact) |
+| `panpan_appscript_url` | `PANPAN_APPSCRIPT_URL` | admin (catalog sync; useless without the token) |
 
-The Apps Script URL and token are used only by the admin Lambda (`POST /admin/update-products`) to pull the catalog; they must never be shipped to the frontend.
+**Secrets** are SSM Parameter Store `SecureString` parameters (standard tier: no cost), encrypted with the default `aws/ssm` KMS key. They're created by hand and never pass through Terraform or CI. Terraform only passes their names (`PANPAN_*_PARAM`) and grants `ssm:GetParameter` on each one. The lambdas read them at runtime, cached per container.
 
-The GitHub Actions OIDC role requires `secretsmanager:GetSecretValue` on `arn:aws:secretsmanager:us-east-1:<account>:secret:panpan/*`.
+| Parameter | Used by |
+|-----------|---------|
+| `/panpan/<env>/gmail-password` | send-email (Gmail app password for SMTP) |
+| `/panpan/<env>/appscript-token` | admin (`?token=` for the Apps Script web app) |
 
-To add a new secret variable:
-1. Add the key to both Secrets Manager secrets via the AWS console or CLI.
-2. Add a corresponding `echo` line in the `Load secrets from Secrets Manager` step in `deploy-infra.yml`.
-3. Pass it as a `TF_VAR_*` env var in the Plan and Apply steps.
+Create or rotate them (repeat for `prod`):
+
+```bash
+aws ssm put-parameter --name /panpan/dev/gmail-password  --type SecureString --overwrite --value '<app password>'
+aws ssm put-parameter --name /panpan/dev/appscript-token --type SecureString --overwrite --value '<token>'
+```
+
+Lambdas pick up a rotated value on their next cold start. To force it, redeploy or update the function configuration.
+
+The Apps Script token must never be shipped to the frontend.
+
+## Store config
+
+Service fee, checkout donation/tip campaigns, schedule text and store-open days are not in code. The api lambda reads them from `store_config.json` in the content bucket (`panpan-<env>-content`) and serves them to the frontend via `GET /config`. Checkout uses the same file for the fee and tip/donation limits.
+
+- `config/store_config.example.json` — committed example with placeholder values; tests run against it.
+- `config/store_config.json` — gitignored, real values.
+- Upload it manually (an admin endpoint will manage it later):
+  ```bash
+  aws s3 cp config/store_config.json s3://panpan-dev-content/store_config.json
+  ```
+- If the file is missing or lacks a required key, `GET /config` returns 500 and checkout rejects orders (`code: error`), so upload it before deploying.
+
+| Key | Meaning |
+|-----|---------|
+| `serviceFee` | Fee added to every order; checkout stamps it on the queued order and the email/DB use that value |
+| `storeOpenDays` | Store stays open this many whole days after the newsletter is published |
+| `schedule` | `tagline`, `orderDeadline`, `pickup` (header text) and `closedMessage` (checkout rejection text) |
+| `campaigns` | Checkout donation boxes, `id` `tip` or `donation`: `enabled`, `title`, `description`, `options` (`label`/`value`), `max` (enforced by checkout) |
+
+Keys are camelCase because they're served as-is to the frontend (`panpan-frontend/src/types/catalog.ts`).
 
 ## Terraform
 
@@ -83,4 +113,4 @@ terraform plan -var-file=environments/dev.tfvars
 terraform apply
 ```
 
-Non-sensitive variables live in `terraform/environments/{env}.tfvars` (committed). Sensitive variables are injected via `TF_VAR_*` env vars pulled from Secrets Manager in CI.
+Non-sensitive variables live in `terraform/environments/{env}.tfvars` (committed). Secrets are SSM parameters read by the lambdas at runtime (see "Configuration and secrets"); Terraform never sees their values.

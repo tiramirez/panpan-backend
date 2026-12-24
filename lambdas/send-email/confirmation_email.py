@@ -1,9 +1,9 @@
-import os
 import re
 import smtplib
 from email.message import EmailMessage
 
 from shared.logger import get_logger, log_event
+from shared import settings
 
 logger = get_logger()
 
@@ -34,7 +34,7 @@ Hi there,
 Thank you for placing an order with Pan Pan.
 Your order ID is #{order_id.upper()}. Below is a copy of the order we received.
 
-For support with your order or for any questions, email us at pandemicpantrywest@gmail.com.
+For support with your order or for any questions, email us at {settings.from_email()}.
 You can pick up your share at 705 S 50th Street, Philadelphia, PA during our weekly pick up windows:
     * Friday from 3PM to 7PM
     * Saturday from 11AM to 2PM
@@ -69,19 +69,17 @@ def send_email(email, order_id, order_subtotal, donation, service_fee, str_produ
     body = clean_text(email_body_template(order_id, order_subtotal, donation, service_fee, str_products, tip))
 
     msg = EmailMessage()
-    msg["From"] = "Pandemic Pantry <pandemicpantrywest@gmail.com>"
+    msg["From"] = f"{settings.EMAIL_SENDER_NAME} <{settings.from_email()}>"
     msg["To"] = email
     if cc:
         msg["Cc"] = ", ".join(cc)
     msg["Subject"] = f"Your order was received: {order_id.upper()}"
     msg.set_payload(body, charset="utf-8")
 
-    smtp = smtplib.SMTP("smtp.gmail.com", 587)
+    smtp = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT)
     smtp.ehlo()
     smtp.starttls()
-    gmail_username = os.environ.get("PANPAN_FROM_EMAIL", "pandemicpantrywest@gmail.com")
-    gmail_password = os.environ["PANPAN_GMAIL_PASSWORD"]
-    smtp.login(gmail_username, gmail_password)
+    smtp.login(settings.from_email(), settings.gmail_password())
     try:
         status = smtp.sendmail(msg["From"], [email] + cc, msg.as_string())
         log_event(logger, "email_sent", order_id=order_id, email_domain=email.split("@")[-1])

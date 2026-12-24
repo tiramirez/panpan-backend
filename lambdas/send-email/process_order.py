@@ -1,4 +1,3 @@
-import os
 import datetime as dt
 from decimal import Decimal
 
@@ -6,6 +5,8 @@ import boto3
 from botocore.exceptions import ClientError
 
 from shared.logger import get_logger, log_event
+from shared.store_config import service_fee_of
+from shared import settings
 
 logger = get_logger()
 
@@ -21,7 +22,7 @@ def save_order(order_id: str, order: dict, menu_version: str = "", **kwargs) -> 
     comments = order.get("comments", "")
     donation = order.get("donation")
     tip = order.get("tip")
-    service_fee = 4.0
+    service_fee = service_fee_of(order)
     products = order.get("products")
 
     products_embedded = [
@@ -38,7 +39,7 @@ def save_order(order_id: str, order: dict, menu_version: str = "", **kwargs) -> 
     date_str = dt.datetime.now().isoformat()
     week_str = dt.datetime.now().strftime("%G-%V")
 
-    table_name = os.environ["PANPAN_TABLE_NAME"]
+    table_name = settings.table_name()
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table(table_name)
     item = {

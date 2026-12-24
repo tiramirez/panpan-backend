@@ -121,6 +121,12 @@ resource "aws_iam_role_policy" "lambda_policy" {
         Resource = [aws_dynamodb_table.orders.arn, "${aws_dynamodb_table.orders.arn}/index/*"]
       },
       {
+        # send-email's SMTP password; the default aws/ssm KMS key needs no extra kms permission
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter"]
+        Resource = "${local.ssm_parameter_arn}${local.ssm_gmail_password}"
+      },
+      {
         Effect   = "Allow"
         Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "arn:aws:logs:*:*:*"
@@ -161,6 +167,7 @@ resource "aws_lambda_function" "api" {
       PANPAN_TABLE_NAME  = aws_dynamodb_table.orders.name
       PANPAN_BUCKET_NAME = aws_s3_bucket.content.id
       PANPAN_QUEUE_URL   = aws_sqs_queue.orders.url
+      PANPAN_FROM_EMAIL  = var.panpan_from_email
       PANPAN_ACTIVE_EXPERIMENTS = jsonencode([
       # Item type:
       # {
@@ -228,6 +235,11 @@ resource "aws_iam_role_policy" "admin_policy" {
       },
       {
         Effect   = "Allow"
+        Action   = ["ssm:GetParameter"]
+        Resource = "${local.ssm_parameter_arn}${local.ssm_appscript_token}"
+      },
+      {
+        Effect   = "Allow"
         Action   = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "arn:aws:logs:*:*:*"
       }
@@ -249,11 +261,11 @@ resource "aws_lambda_function" "admin" {
 
   environment {
     variables = {
-      PANPAN_ENV             = local.env
-      PANPAN_TABLE_NAME      = aws_dynamodb_table.orders.name
-      PANPAN_BUCKET_NAME     = aws_s3_bucket.content.id
-      PANPAN_APPSCRIPT_URL   = var.panpan_appscript_url
-      PANPAN_APPSCRIPT_TOKEN = var.panpan_appscript_token
+      PANPAN_ENV                   = local.env
+      PANPAN_TABLE_NAME            = aws_dynamodb_table.orders.name
+      PANPAN_BUCKET_NAME           = aws_s3_bucket.content.id
+      PANPAN_APPSCRIPT_URL         = var.panpan_appscript_url
+      PANPAN_APPSCRIPT_TOKEN_PARAM = local.ssm_appscript_token
     }
   }
 
@@ -283,10 +295,10 @@ resource "aws_lambda_function" "send_email" {
 
   environment {
     variables = {
-      PANPAN_ENV           = local.env
-      PANPAN_TABLE_NAME    = aws_dynamodb_table.orders.name
-      PANPAN_FROM_EMAIL    = var.panpan_from_email
-      PANPAN_GMAIL_PASSWORD = var.panpan_gmail_password
+      PANPAN_ENV                  = local.env
+      PANPAN_TABLE_NAME           = aws_dynamodb_table.orders.name
+      PANPAN_FROM_EMAIL           = var.panpan_from_email
+      PANPAN_GMAIL_PASSWORD_PARAM = local.ssm_gmail_password
     }
   }
 

@@ -3,6 +3,7 @@ import json
 import confirmation_email
 import process_order
 from shared.logger import get_logger
+from shared.store_config import service_fee_of
 
 logger = get_logger(__name__)
 
@@ -25,7 +26,7 @@ def lambda_handler(event, _context):
         if not process_order.save_order(**request):
             return {"statusCode": 200, "body": json.dumps(f"Duplicate order ignored. Order ID {short_id}")}
 
-        service_fee = 4.0
+        service_fee = service_fee_of(order)
         subtotal = 0.0
         str_products = ""
         for product in products:

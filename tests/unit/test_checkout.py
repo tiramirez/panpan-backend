@@ -10,6 +10,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/api"))
 from unittest.mock import patch, MagicMock
 
 
+@pytest.fixture(autouse=True)
+def products_list(s3_bucket, store_config):
+    """Checkout prices orders from the catalog and reads limits from store_config.json."""
+    s3_bucket.put_object(
+        Bucket="panpan-test-content",
+        Key="products_list.json",
+        Body=json.dumps({"Items": [
+            {"name": "Apples", "price": 3.0, "unit": "each", "category": "Produce"},
+            {"name": "Bread", "price": 6.5, "unit": "each", "category": "Bread"},
+        ]}).encode(),
+    )
+
+
 def make_checkout_body():
     return {
         "email": "test@example.com",
@@ -163,3 +176,128 @@ def test_checkout_accepts_valid_or_missing_tip(s3_bucket, sqs_queue, extra):
     from routes.checkout import checkout
     result = checkout({**make_checkout_body(), **extra})
     assert result["title"] == "Congratulations!"
+
+
+def _queued_order(sqs):
+    msg = sqs.receive_message(QueueUrl=os.environ["PANPAN_QUEUE_URL"], MaxNumberOfMessages=1)["Messages"][0]
+    return json.loads(msg["Body"])["order"]
+
+
+def test_checkout_success_has_ok_and_code(s3_bucket, sqs_queue):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    result = checkout(make_checkout_body())
+    assert result["ok"] is True
+    assert result["code"] == "ok"
+    assert result["message"] == "Successful POST Execution"
+
+
+def test_checkout_closed_is_an_error(s3_bucket, sqs_queue):
+    # Old clients clear the cart on 'Successful POST Execution'; closed must not look like success
+    s3_bucket.put_object(
+        Bucket="panpan-test-content",
+        Key="newsletter.json",
+        Body=json.dumps({"updated_at": _updated_at(5)}).encode(),
+    )
+
+    from routes.checkout import checkout
+    result = checkout(make_checkout_body())
+    assert result["ok"] is False
+    assert result["code"] == "closed"
+    assert result["message"] == "ERROR POST Execution"
+    assert _queue_is_empty(sqs_queue)
+
+
+def test_checkout_closed_without_newsletter(s3_bucket, sqs_queue):
+    from routes.checkout import checkout
+    result = checkout(make_checkout_body())
+    assert result["code"] == "closed"
+
+
+def test_checkout_errors_without_store_config(s3_bucket, sqs_queue):
+    _open_store(s3_bucket)
+    s3_bucket.delete_object(Bucket="panpan-test-content", Key="store_config.json")
+
+    from routes.checkout import checkout
+    assert checkout(make_checkout_body())["code"] == "error"
+    assert _queue_is_empty(sqs_queue)
+
+
+def test_checkout_reprices_from_catalog(s3_bucket, sqs_queue):
+    _open_store(s3_bucket)
+    body = make_checkout_body()
+    body["products"] = [
+        {"product_name": "Apples", "product_quantity": 2, "unit_price": 0.01},
+        {"product_name": "Bread", "product_quantity": 1, "unit_price": 0},
+    ]
+
+    from routes.checkout import checkout
+    assert checkout(body)["ok"] is True
+    products = _queued_order(sqs_queue)["products"]
+    assert [p["unit_price"] for p in products] == [3.0, 6.5]
+
+
+@pytest.mark.parametrize("products", [
+    [],
+    None,
+    [{"product_name": "Caviar", "product_quantity": 1, "unit_price": 1.0}],
+    [{"product_name": "Apples", "product_quantity": 0, "unit_price": 3.0}],
+    [{"product_name": "Apples", "product_quantity": -1, "unit_price": 3.0}],
+    [{"product_name": "Apples", "product_quantity": 1.5, "unit_price": 3.0}],
+    [{"product_name": "Apples", "product_quantity": True, "unit_price": 3.0}],
+    ["Apples"],
+])
+def test_checkout_rejects_invalid_products(s3_bucket, sqs_queue, products):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    result = checkout({**make_checkout_body(), "products": products})
+    assert result["code"] == "invalid_products"
+    assert _queue_is_empty(sqs_queue)
+
+
+@pytest.mark.parametrize("donation", [501, -1, "abc", True, "1e9"])
+def test_checkout_rejects_invalid_donation(s3_bucket, sqs_queue, donation):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    result = checkout({**make_checkout_body(), "donation": donation})
+    assert result["code"] == "invalid_donation"
+    assert _queue_is_empty(sqs_queue)
+
+
+@pytest.mark.parametrize("donation", [0, 5, 2.5, 500, "2.00"])
+def test_checkout_accepts_valid_donation(s3_bucket, sqs_queue, donation):
+    _open_store(s3_bucket)
+
+    from routes.checkout import checkout
+    assert checkout({**make_checkout_body(), "donation": donation})["ok"] is True
+
+
+def _put_store_config(s3_bucket, **changes):
+    config = json.loads(s3_bucket.get_object(Bucket="panpan-test-content", Key="store_config.json")["Body"].read())
+    s3_bucket.put_object(
+        Bucket="panpan-test-content",
+        Key="store_config.json",
+        Body=json.dumps({**config, **changes}).encode(),
+    )
+
+
+def test_checkout_stamps_service_fee_from_config(s3_bucket, sqs_queue):
+    _open_store(s3_bucket)
+    _put_store_config(s3_bucket, serviceFee=5.5)
+
+    from routes.checkout import checkout
+    checkout({**make_checkout_body(), "service_fee": 0})
+    assert _queued_order(sqs_queue)["service_fee"] == 5.5
+
+
+def test_checkout_limits_come_from_store_config(s3_bucket, sqs_queue):
+    _open_store(s3_bucket)
+    _put_store_config(s3_bucket, campaigns=[{"id": "tip", "enabled": True, "max": 10}])
+
+    from routes.checkout import checkout
+    assert checkout({**make_checkout_body(), "tip": 11})["code"] == "invalid_tip"
+    # Donation campaign was removed from the config, so only $0 is allowed
+    assert checkout({**make_checkout_body(), "donation": 1})["code"] == "invalid_donation"

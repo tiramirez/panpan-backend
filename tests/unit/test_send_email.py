@@ -102,3 +102,18 @@ def test_handler_email_with_tip(dynamodb_table):
         body = _sent_body(mock_smtp)
         assert "TIP: $2.50" in body
         assert "TOTAL: $14.50" in body
+
+
+def test_handler_email_uses_order_service_fee(dynamodb_table):
+    import json
+    event = make_sqs_event(order_id="fee-55")
+    body = json.loads(event["Records"][0]["body"])
+    body["order"]["service_fee"] = 5.5
+    event["Records"][0]["body"] = json.dumps(body)
+
+    with patch("smtplib.SMTP") as mock_smtp:
+        handler = _import_send_email_handler()
+        assert handler.lambda_handler(event, {})["statusCode"] == 200
+        sent = _sent_body(mock_smtp)
+        assert "SERVICE FEE: $5.50" in sent
+        assert "TOTAL: $13.50" in sent
