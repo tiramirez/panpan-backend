@@ -1,4 +1,3 @@
-import os
 
 from boto3 import client, resource
 from boto3.dynamodb.conditions import Key
@@ -7,6 +6,7 @@ from fastapi import APIRouter
 from shared.dynamo import query_with_pagination
 from shared.s3 import read_json
 from shared.logger import get_logger, log_event
+from shared import settings
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -21,8 +21,8 @@ def get_long_name(row):
 @router.get("/weekly-orders")
 def weekly_orders(week: str):
     try:
-        bucket = os.environ["PANPAN_BUCKET_NAME"]
-        table_name = os.environ["PANPAN_TABLE_NAME"]
+        bucket = settings.bucket_name()
+        table_name = settings.table_name()
 
         ## LOAD FROM ORDERS
         dynamodb = resource("dynamodb")
@@ -37,7 +37,7 @@ def weekly_orders(week: str):
 
         ## LOAD CATALOG
         s3 = client("s3")
-        catalog = read_json(s3, bucket, "products_list.json")
+        catalog = read_json(s3, bucket, settings.PRODUCTS_KEY)
         products_list = catalog.get("Items",[])
 
         orders_information = ["order_id", "created_at", "menu_version", "email", "firstName", "lastName", "phone", "comments", "donation", "tip"]

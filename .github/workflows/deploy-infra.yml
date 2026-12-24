@@ -60,31 +60,12 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
-      - name: Load secrets from Secrets Manager
-        id: secrets
-        run: |
-          ENV=${{ steps.env.outputs.name }}
-          SECRET=$(aws secretsmanager get-secret-value \
-            --secret-id panpan/${ENV}/terraform \
-            --query SecretString --output text)
-          echo "panpan_gmail_password=$(echo $SECRET | jq -r '.panpan_gmail_password')" >> "$GITHUB_OUTPUT"
-          echo "::add-mask::$(echo $SECRET | jq -r '.panpan_appscript_url')"
-          echo "::add-mask::$(echo $SECRET | jq -r '.panpan_appscript_token')"
-          echo "panpan_appscript_url=$(echo $SECRET | jq -r '.panpan_appscript_url')" >> "$GITHUB_OUTPUT"
-          echo "panpan_appscript_token=$(echo $SECRET | jq -r '.panpan_appscript_token')" >> "$GITHUB_OUTPUT"
-
       - name: Terraform Plan
         env:
           TF_VAR_aws_region: ${{ secrets.AWS_REGION }}
-          TF_VAR_panpan_gmail_password: ${{ steps.secrets.outputs.panpan_gmail_password }}
-          TF_VAR_panpan_appscript_url: ${{ steps.secrets.outputs.panpan_appscript_url }}
-          TF_VAR_panpan_appscript_token: ${{ steps.secrets.outputs.panpan_appscript_token }}
         run: terraform plan -var-file=environments/${{ steps.env.outputs.name }}.tfvars -out=tfplan
 
       - name: Terraform Apply
         env:
           TF_VAR_aws_region: ${{ secrets.AWS_REGION }}
-          TF_VAR_panpan_gmail_password: ${{ steps.secrets.outputs.panpan_gmail_password }}
-          TF_VAR_panpan_appscript_url: ${{ steps.secrets.outputs.panpan_appscript_url }}
-          TF_VAR_panpan_appscript_token: ${{ steps.secrets.outputs.panpan_appscript_token }}
         run: terraform apply tfplan

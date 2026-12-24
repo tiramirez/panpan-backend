@@ -1,8 +1,12 @@
 import json
 
+from boto3 import client
+
 import confirmation_email
 import process_order
+from shared import settings
 from shared.logger import get_logger
+from shared.store_config import load_store_config, service_fee_of
 
 logger = get_logger(__name__)
 
@@ -22,10 +26,14 @@ def lambda_handler(event, _context):
         products = order.get("products")
 
         logger.info(f"Processing order #{short_id}")
+        # Loaded before saving: the email needs it, and older orders take their fee from it
+        config = load_store_config(client("s3"), settings.bucket_name())
+        service_fee = service_fee_of(order, config)
+        order["service_fee"] = service_fee
+
         if not process_order.save_order(**request):
             return {"statusCode": 200, "body": json.dumps(f"Duplicate order ignored. Order ID {short_id}")}
 
-        service_fee = 4.0
         subtotal = 0.0
         str_products = ""
         for product in products:
@@ -42,6 +50,7 @@ def lambda_handler(event, _context):
             str_products=str_products,
             cc=additional_emails,
             tip=order.get("tip"),
+            config=config,
         )
         logger.info(f"Confirmation email sent to: {email}, cc={additional_emails}")
 

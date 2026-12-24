@@ -2,6 +2,9 @@
 **/.venv
 **/.env
 
+## STORE CONFIG (real values, uploaded to the bucket manually; see config/store_config.example.json)
+config/store_config.json
+
 ## TESTING
 .pytest*
 __pycache__/

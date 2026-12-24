@@ -1,6 +1,4 @@
 import datetime
-import json
-import os
 from typing import Optional
 
 from boto3 import client, resource
@@ -8,6 +6,7 @@ from fastapi import APIRouter, Query
 
 from shared.s3 import read_json
 from shared.logger import get_logger, log_event
+from shared import settings
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -16,7 +15,7 @@ logger = get_logger(__name__)
 @router.get("/products")
 def get_products(did: str = Query(default=None)):
     try:
-        bucket = os.environ["PANPAN_BUCKET_NAME"]
+        bucket = settings.bucket_name()
         s3 = client("s3")
 
         experiment = _get_active_experiment()
@@ -28,9 +27,9 @@ def get_products(did: str = Query(default=None)):
                 logger.warning("Variant assignment failed, using fallback: %s", e)
 
         if variant and experiment:
-            s3_key = f"experiments/products_list_{experiment['id']}_{variant}.json"
+            s3_key = settings.experiment_products_key(experiment['id'], variant)
         else:
-            s3_key = "products_list.json"
+            s3_key = settings.PRODUCTS_KEY
 
         data = read_json(s3, bucket, s3_key)
 
@@ -56,8 +55,7 @@ def get_products(did: str = Query(default=None)):
 
 
 def _get_active_experiment():
-    raw = os.environ.get("PANPAN_ACTIVE_EXPERIMENTS", "[]")
-    experiments = json.loads(raw)
+    experiments = settings.active_experiments()
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
     for exp in experiments:
         if exp.get("expires_at", "") > now:
@@ -66,7 +64,7 @@ def _get_active_experiment():
 
 
 def _assign_variant(device_id: str, experiment: dict) -> str:
-    table = resource("dynamodb").Table(os.environ["PANPAN_TABLE_NAME"])
+    table = resource("dynamodb").Table(settings.table_name())
     exp_id = experiment["id"]
 
     item = table.get_item(
@@ -101,7 +99,7 @@ def _assign_variant(device_id: str, experiment: dict) -> str:
 def _track_impression(device_id: str, variant: str, experiment: Optional[dict]):
     try:
         week_str = datetime.datetime.now().strftime("%G-%V")
-        table = resource("dynamodb").Table(os.environ["PANPAN_TABLE_NAME"])
+        table = resource("dynamodb").Table(settings.table_name())
         item = {
             "PK": week_str,
             "SK": f"ev#{device_id}",

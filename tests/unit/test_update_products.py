@@ -4,6 +4,7 @@ import io
 import json
 from unittest.mock import patch
 
+import boto3
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/shared"))
@@ -18,10 +19,7 @@ SHEET_ROWS = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def appscript_env(monkeypatch):
-    monkeypatch.setenv("PANPAN_APPSCRIPT_URL", "https://script.google.com/macros/s/test/exec")
-    monkeypatch.setenv("PANPAN_APPSCRIPT_TOKEN", "secret-token")
+# PANPAN_APPSCRIPT_URL and the token parameter ("secret-token") come from conftest
 
 
 def _appscript_response(rows):
@@ -45,7 +43,7 @@ def test_to_products_list_maps_and_skips_invalid_rows():
     ]
 
 
-def test_fetch_catalog_sends_token_and_parses_payload():
+def test_fetch_catalog_sends_token_and_parses_payload(aws_mock):
     from admin_routes.appscript import fetch_catalog
 
     with patch("urllib.request.urlopen", return_value=_appscript_response(SHEET_ROWS)) as urlopen:
@@ -99,7 +97,7 @@ def test_appscript_failure_returns_502(s3_bucket):
 def test_missing_config_returns_502(s3_bucket, monkeypatch):
     from admin_routes.update_products import update_products
 
-    monkeypatch.delenv("PANPAN_APPSCRIPT_TOKEN")
+    boto3.client("ssm", region_name="us-east-1").delete_parameter(Name="/panpan/test/appscript-token")
     response = update_products(None)
 
     assert response.status_code == 502

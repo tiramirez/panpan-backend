@@ -1,9 +1,9 @@
-import os
 import re
 import smtplib
 from email.message import EmailMessage
 
 from shared.logger import get_logger, log_event
+from shared import settings
 
 logger = get_logger()
 
@@ -27,17 +27,18 @@ def clean_text(text: str) -> str:
     return _WEIRD_WHITESPACE_RE.sub(" ", text)
 
 
-def email_body_template(order_id, order_subtotal, donation, service_fee, str_products, tip=None):
+def email_body_template(order_id, order_subtotal, donation, service_fee, str_products, config, tip=None):
     tip_line = f"TIP: ${float(tip):.2f}\n" if tip is not None else ""
+    pickup = config["pickup"]
+    windows = "\n".join(f"    * {window}" for window in pickup["windows"])
     return f"""
 Hi there,
 Thank you for placing an order with Pan Pan.
 Your order ID is #{order_id.upper()}. Below is a copy of the order we received.
 
-For support with your order or for any questions, email us at pandemicpantrywest@gmail.com.
-You can pick up your share at 705 S 50th Street, Philadelphia, PA during our weekly pick up windows:
-    * Friday from 3PM to 7PM
-    * Saturday from 11AM to 2PM
+For support with your order or for any questions, email us at {config["contactEmail"]}.
+You can pick up your share at {pickup["location"]}, {pickup["address"]} during our weekly pick up windows:
+{windows}
 
 See you later this week!
 
@@ -54,7 +55,7 @@ TOTAL: ${float(order_subtotal) + float(donation) + float(tip or 0) + float(servi
 """.strip()
 
 
-def send_email(email, order_id, order_subtotal, donation, service_fee, str_products, cc=None, tip=None):
+def send_email(email, order_id, order_subtotal, donation, service_fee, str_products, config, cc=None, tip=None):
     cc = [a for a in (cc or []) if a]
     logger.info(f"Sending confirmation email to {email}, cc={cc}, order {order_id}")
 
@@ -66,22 +67,21 @@ def send_email(email, order_id, order_subtotal, donation, service_fee, str_produ
     if not order_id or not order_id.strip():
         raise ValueError(f"Invalid order_id: {order_id!r}")
     str_products = clean_text(str_products)
-    body = clean_text(email_body_template(order_id, order_subtotal, donation, service_fee, str_products, tip))
+    body = clean_text(email_body_template(order_id, order_subtotal, donation, service_fee, str_products, config, tip))
 
     msg = EmailMessage()
-    msg["From"] = "Pandemic Pantry <pandemicpantrywest@gmail.com>"
+    sender = settings.gmail_username()
+    msg["From"] = f"{config['email']['senderName']} <{sender}>"
     msg["To"] = email
     if cc:
         msg["Cc"] = ", ".join(cc)
     msg["Subject"] = f"Your order was received: {order_id.upper()}"
     msg.set_payload(body, charset="utf-8")
 
-    smtp = smtplib.SMTP("smtp.gmail.com", 587)
+    smtp = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT)
     smtp.ehlo()
     smtp.starttls()
-    gmail_username = os.environ.get("PANPAN_FROM_EMAIL", "pandemicpantrywest@gmail.com")
-    gmail_password = os.environ["PANPAN_GMAIL_PASSWORD"]
-    smtp.login(gmail_username, gmail_password)
+    smtp.login(sender, settings.gmail_password())
     try:
         status = smtp.sendmail(msg["From"], [email] + cc, msg.as_string())
         log_event(logger, "email_sent", order_id=order_id, email_domain=email.split("@")[-1])

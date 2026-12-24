@@ -1,6 +1,5 @@
 import datetime
 import json
-import os
 
 from boto3 import client
 from botocore.exceptions import ClientError
@@ -10,12 +9,10 @@ from pydantic import BaseModel
 
 from shared.s3 import read_json, put_bytes
 from shared.logger import get_logger, log_event
+from shared import settings
 
 router = APIRouter()
 logger = get_logger(__name__)
-
-NEWSLETTER_KEY = "newsletter.json"
-
 
 class NewsletterRequest(BaseModel):
     body: str
@@ -23,9 +20,9 @@ class NewsletterRequest(BaseModel):
 
 @router.get("/newsletter")
 def get_newsletter():
-    bucket = os.environ["PANPAN_BUCKET_NAME"]
+    bucket = settings.bucket_name()
     try:
-        data = read_json(client("s3"), bucket, NEWSLETTER_KEY)
+        data = read_json(client("s3"), bucket, settings.NEWSLETTER_KEY)
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
             return {"ok": True, "data": {"Body": "", "updated_at": None}}
@@ -43,8 +40,8 @@ def put_newsletter(request: NewsletterRequest):
     # Naive UTC timestamp: checkout.py parses it as fromisoformat(updated_at + "+00:00")
     data = {"Body": request.body, "updated_at": datetime.datetime.now().isoformat()}
     try:
-        bucket = os.environ["PANPAN_BUCKET_NAME"]
-        put_bytes(client("s3"), bucket, NEWSLETTER_KEY, json.dumps(data, indent=2).encode("utf-8"))
+        bucket = settings.bucket_name()
+        put_bytes(client("s3"), bucket, settings.NEWSLETTER_KEY, json.dumps(data, indent=2).encode("utf-8"))
     except Exception as e:
         logger.exception("Error saving newsletter: %s", e)
         return JSONResponse(status_code=500, content={"ok": False, "error": "Error saving newsletter"})

@@ -1,6 +1,5 @@
 import datetime
 import json
-import os
 from typing import Optional
 
 from boto3 import client
@@ -11,6 +10,7 @@ from pydantic import BaseModel
 from admin_routes.appscript import AppScriptError, fetch_catalog, to_products_list
 from shared.s3 import put_bytes
 from shared.logger import get_logger, log_event
+from shared import settings
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -42,12 +42,12 @@ def update_products(body: Optional[UpdateProductsRequest] = None):
         return {"ok": True, "dry_run": True, "count": len(items), "skipped": skipped, "items": items}
 
     try:
-        bucket = os.environ["PANPAN_BUCKET_NAME"]
+        bucket = settings.bucket_name()
         data = json.dumps({
             "Items": items,
             "updated_at": datetime.datetime.now().isoformat(),
         }, indent=2).encode("utf-8")
-        put_bytes(client("s3"), bucket, "products_list.json", data)
+        put_bytes(client("s3"), bucket, settings.PRODUCTS_KEY, data)
     except Exception as e:
         logger.exception("Error saving products_list.json: %s", e)
         return JSONResponse(status_code=500, content={"ok": False, "error": "Error saving products"})

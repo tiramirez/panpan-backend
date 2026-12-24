@@ -10,6 +10,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/shared
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../lambdas/api"))
 
 
+@pytest.fixture(autouse=True)
+def products_list(s3_bucket, store_config):
+    """Checkout prices orders from the catalog and reads limits from store_config.json."""
+    s3_bucket.put_object(
+        Bucket="panpan-test-content",
+        Key="products_list.json",
+        Body=json.dumps({"Items": [
+            {"name": "Apples", "price": 3.0, "unit": "each", "category": "Produce"},
+            {"name": "Bread", "price": 6.5, "unit": "each", "category": "Bread"},
+        ]}).encode(),
+    )
+
+
 def test_checkout_writes_to_sqs(s3_bucket, sqs_queue):
     import boto3
     s3_bucket.put_object(

@@ -1,0 +1,73 @@
+{
+  "serviceFee": 4.0,
+  "storeOpenDays": 3,
+  "schedule": {
+    "tagline": "A neighborhood buying club",
+    "orderDeadline": "Order by <day> at <time>",
+    "closedMessage": "We open on <day> at <time> and close on <day> at <time>"
+  },
+  "pickup": {
+    "location": "<pickup location>",
+    "address": "<street address, city, state>",
+    "windows": [
+      "<Day> <start>–<end>",
+      "<Day> <start>–<end>"
+    ]
+  },
+  "contactEmail": "store@example.com",
+  "email": {
+    "senderName": "Store Name"
+  },
+  "campaigns": [
+    {
+      "id": "tip",
+      "enabled": false,
+      "title": "Tip Jar for Staff",
+      "description": "Describe where tips go.",
+      "options": [
+        {
+          "label": "No Tip",
+          "value": 0
+        },
+        {
+          "label": "$1",
+          "value": 1
+        },
+        {
+          "label": "$2",
+          "value": 2
+        },
+        {
+          "label": "$5",
+          "value": 5
+        }
+      ],
+      "max": 1000
+    },
+    {
+      "id": "donation",
+      "enabled": true,
+      "title": "Partner Organization Donation",
+      "description": "Describe the partner organization and what donations pay for.",
+      "options": [
+        {
+          "label": "No donation",
+          "value": 0
+        },
+        {
+          "label": "$1",
+          "value": 1
+        },
+        {
+          "label": "$2",
+          "value": 2
+        },
+        {
+          "label": "$5",
+          "value": 5
+        }
+      ],
+      "max": 500
+    }
+  ]
+}
